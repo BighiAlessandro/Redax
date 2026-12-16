@@ -1,0 +1,5 @@
+# Solo per scripts/converti_modello.py, in un ambiente a parte (redax-converti), da usare una volta.
+# PyTorch serve per esportare il modello; l'app poi gira senza.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+optimum[onnxruntime]

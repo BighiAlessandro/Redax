@@ -1,6 +1,9 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.vscode/
 anonim-env/
 # File di prova con dati reali: mai nel repo.
 prove/
+# Modello convertito (~300 MB): si rigenera con scripts/converti_modello.py.
+modelli/

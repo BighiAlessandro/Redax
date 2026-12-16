@@ -1,7 +1,10 @@
-# Riconoscimento e anonimizzazione
+# Riconoscimento: modello RizzoPII (ONNX) + regole Presidio con controllo di validità
+onnxruntime
+# La 1.0 ha cambiato l'interfaccia (niente più encode): restiamo sulla 0.22 finché non serve altro.
+tokenizers>=0.22,<1.0
+numpy
 presidio-analyzer
 presidio-anonymizer
-spacy
 
 # Windows: appunti, DPAPI, scorciatoia, icona e OCR
 pywin32
