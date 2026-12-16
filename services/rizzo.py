@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,14 @@ ENTITA_RIZZO = {
     "CATASTO": "CADASTRAL",
 }
 
+# Sui documenti lunghi e senza punteggiatura (fatture, ordini da OCR) il modello si perde: li leggiamo
+# a finestre di 30 parole che si sovrappongono di 10, così ogni dato capita almeno una volta in mezzo a una finestra.
+# Misurato su prove/ (scripts/confronta.py): 30/10 trova più nomi e indirizzi di 40, 50 e 60, senza cambiare i testi brevi.
+PAROLE_FINESTRA = 30
+PAROLE_SOVRAPPOSTE = 10
+PAROLA = re.compile(r"\S+")
+
+
 class ModelloRizzo:
     def __init__(self, cartella: Path):
         self.sessione = ort.InferenceSession(str(cartella / "model_quantized.onnx"), providers=["CPUExecutionProvider"])
@@ -37,6 +46,14 @@ class ModelloRizzo:
 
     def trova(self, testo: str) -> list[tuple[int, int, str, float]]:
         """Restituisce (inizio, fine, etichetta RizzoPII, punteggio) per ogni entità trovata."""
+        risultati = []
+        for inizio, fine in finestre(testo):
+            # Le posizioni trovate nella finestra vanno spostate di "inizio" per riferirsi al testo intero.
+            for s, e, tipo, punteggio in self.trova_in_blocco(testo[inizio:fine]):
+                risultati.append((s + inizio, e + inizio, tipo, punteggio))
+        return risultati
+
+    def trova_in_blocco(self, testo: str) -> list[tuple[int, int, str, float]]:
         codifica = self.tokenizer.encode(testo) # TOKENIZZAZIONE
         ingresso = {"input_ids": np.array([codifica.ids], dtype=np.int64),
                     "attention_mask": np.array([codifica.attention_mask], dtype=np.int64)}
@@ -45,6 +62,19 @@ class ModelloRizzo:
         probabilita = np.exp(logits - logits.max(-1, keepdims=True)) # SOFTMAX
         probabilita /= probabilita.sum(-1, keepdims=True) # PROBABILITA' 
         return raggruppa(testo, codifica.offsets, codifica.special_tokens_mask, probabilita, self.etichette) # "unisce" token per avere parole complete
+
+def finestre(testo: str) -> list[tuple[int, int]]:
+    """Intervalli di caratteri da dare al modello uno alla volta."""
+    parole = [m.span() for m in PAROLA.finditer(testo)]
+    blocchi = []
+    passo = PAROLE_FINESTRA - PAROLE_SOVRAPPOSTE
+    for k in range(0, len(parole), passo):
+        ultima = min(k + PAROLE_FINESTRA, len(parole)) - 1
+        blocchi.append((parole[k][0], parole[ultima][1]))
+        if ultima == len(parole) - 1:
+            break
+    return blocchi
+
 
 def raggruppa(testo, offsets, speciali, probabilita, etichetta) -> list[tuple[int, int, str, float]]:
     # Etichette BIO: B-X apre un'entità X, I-X la continua, O è "niente"

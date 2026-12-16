@@ -59,3 +59,11 @@ def test_contiene_segnaposto():
     assert contiene_segnaposto(m, "Gentile [PERSONA_1],")
     assert not contiene_segnaposto(m, "Gentile [PERSONA_9],")
     assert not contiene_segnaposto(m, "Nessun segnaposto qui")
+
+def test_spazio_dopo_la_partita_iva_resta(analizzatore):
+    # La regola della P.IVA include lo spazio finale: non deve sparire al ripristino.
+    m = Mappa()
+    originale = "P.IVA 00230640138 grazie."
+    anonimo, _ = anonimizza(analizzatore, m, originale)
+    assert anonimo == "P.IVA [PIVA_1] grazie."
+    assert ripristina(m, anonimo)[0] == originale

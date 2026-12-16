@@ -70,3 +70,41 @@ def test_nome_ripetuto_preso_intero(analizzatore):
     t = trovati(analizzatore, "Ho chiamato Mario Rossi. Mario Rossi richiama domani.")
     assert t == {("PERSON", "Mario Rossi")}
     assert len(rileva(analizzatore, "Ho chiamato Mario Rossi. Mario Rossi richiama domani.")) == 2
+
+def test_codici_articolo_non_sono_iban(analizzatore):
+    # Pezzi di codici articolo e misure non sono dati personali.
+    t = tipi(analizzatore, "Codice SWPP10002320104BG Pann.Sw pol.100x1000x2320 SWPP1000269554B")
+    assert not t & {"IBAN_CODE", "IT_FISCAL_CODE", "ID_DOCUMENT"}
+
+
+def test_azienda_maiuscola_con_forma_giuridica(analizzatore):
+    # Il modello a volte include anche "Spett.le": conta che il nome sia nascosto per intero.
+    t = trovati(analizzatore, "Spett.le FERRAMIX S.P.A. MILANO")
+    assert any(tipo == "ORGANIZATION" and "FERRAMIX S.P.A." in valore for tipo, valore in t)
+
+
+def test_nome_azienda_ripetuto_anche_nel_sito(analizzatore):
+    t = trovati(analizzatore, "FERRAMIX S.p.A. Sede Legale - www.ferramix.com")
+    assert ("ORGANIZATION", "ferramix") in t
+
+
+def test_indirizzo_maiuscolo_con_preposizione(analizzatore):
+    t = trovati(analizzatore, "Spett.le FERRAMIX S.P.A. MILANO VIA DEGLI ULIVI, 12 20123 MILANO MI")
+    assert any(tipo == "ADDRESS" and "DEGLI ULIVI, 12 20123" in valore for tipo, valore in t)
+
+
+def test_telefoni_con_i_punti(analizzatore):
+    t = trovati(analizzatore, "tel. 031.791.377 - Tel 0961.964520")
+    assert ("PHONE_NUMBER", "031.791.377") in t and ("PHONE_NUMBER", "0961.964520") in t
+
+
+def test_cognome_dopo_titolo_attaccato_in_maiuscolo(analizzatore):
+    t = trovati(analizzatore, "NOTE: COME DA ACCORDI CON IL VS.SIG.FERRANTE CONSEGNA ENTRO FINE MESE")
+    assert ("PERSON", "FERRANTE") in t
+
+
+def test_titoli_non_si_inventano_persone(analizzatore):
+    # Parole che seguono un titolo o lo contengono, ma non sono persone.
+    for frase in ["INGRESSO MERCI LATO NORD", "Installa Arch Linux sul server", "Laureato in Ing. Gestionale",
+                  "Firma: Dott. Commercialista", "RAG. SOCIALE: vedi sopra", "Il prof. ha spiegato la lezione"]:
+        assert "PERSON" not in tipi(analizzatore, frase), frase
