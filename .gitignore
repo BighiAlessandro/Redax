@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+anonim-env/
+# File di prova con dati reali: mai nel repo.
+prove/

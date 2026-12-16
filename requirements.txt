@@ -1,0 +1,20 @@
+# Riconoscimento e anonimizzazione
+presidio-analyzer
+presidio-anonymizer
+spacy
+
+# Windows: appunti, DPAPI, scorciatoia, icona e OCR
+pywin32
+keyboard
+pystray
+Pillow
+winocr
+
+# File
+python-docx
+openpyxl
+pypdf
+pypdfium2
+
+# Test
+pytest
