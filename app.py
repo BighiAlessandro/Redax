@@ -1,0 +1,152 @@
+# Redax: icona nell'area di notifica. Avvio: pythonw app.py (senza console).
+import logging
+import threading
+import time
+from collections import Counter
+
+import pystray
+from PIL import Image, ImageDraw
+import keyboard
+
+from config import CARTELLA_DATI, FILE_MAPPA, SCORCIATOIA, SOGLIA_TESTO_LUNGO
+from services.anonimizzatore import anonimizza
+from services.appunti import scrivi_testo, leggi_testo, numero_sequenza
+from services.archivio_mappa import carica_mappa, salva_mappa
+from services.mappa import Mappa
+from services.riconoscimento import crea_analizzatore
+
+CARTELLA_DATI.mkdir(parents=True, exist_ok=True)
+# Con pythonw non c'è console: errori e notifiche finiscono qui. Mai scrivere nel log il testo degli appunti.
+# percorso Redax.log: %LOCALAPPDATA%\Redax\redax.log
+logging.basicConfig(
+    filename=CARTELLA_DATI / "redax.log",
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    encoding="utf-8",
+)
+
+# Presidio scrive un messaggio per ogni regola caricata: nel nostro log teniamo solo i suoi avvisi.
+logging.getLogger("presidio-analyzer").setLevel(logging.WARNING)
+logging.getLogger("presidio-anonymizer").setLevel(logging.WARNING)
+
+blocco_scorciatoia = threading.Lock() # due pressioni ravvicinate: la seconda si ignora
+
+# Stato condiviso tra i thread (menu, scorciatoia, controllo appunti, file).
+analizzatore = None              # pronto dopo il caricamento del modello (~3 s)
+mappa = Mappa()                  # sostituita da quella su disco all'avvio
+blocco_mappa = threading.Lock()  # un solo thread alla volta tocca mappa e appunti
+scritti_da_noi: set[int] = set() # numeri di sequenza degli appunti scritti dall'app
+
+def disegna_icona() -> Image.Image:
+    # Disegnata qui: niente file .ico da portarsi dietro. Un quadrato scuro con due righe "oscurate".
+    immagine = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    disegno = ImageDraw.Draw(immagine)
+    disegno.rounded_rectangle((4, 4, 60, 60), radius=12, fill=(30, 30, 30))
+    disegno.rectangle((14, 22, 50, 31), fill=(240, 240, 240))
+    disegno.rectangle((14, 37, 40, 46), fill=(240, 240, 240))
+    return immagine
+
+def notifica(messaggio: str) -> None:
+    logging.info("notifica: %s", messaggio)
+    icona.notify(messaggio, "Redax")
+
+def carica_modello() -> None:
+    global analizzatore
+    try:
+        analizzatore = crea_analizzatore()
+    except Exception:
+        logging.exception("caricamento del modello fallito")
+        notifica("Errore nel caricamento del modello: vedi redax.log")
+        return
+    logging.info("modello caricato")
+    notifica("Redax pronto")
+
+def svuota_mappa(icona, voce) -> None:
+    with blocco_mappa:
+        mappa.svuota()
+        salva_mappa(mappa, FILE_MAPPA)
+    notifica("Mappa svuotata")
+
+def messaggio_conteggio(conteggio: Counter) -> str:
+    dettagli = ", ".join(f"{numero} {tipo}" for tipo, numero in conteggio.most_common())
+    return f"{conteggio.total()} dati oscurati ({dettagli})"
+
+def aspetta_tasti_rilasciati() -> None:
+    # Ctrl+C va inviato a mani libere: con Alt ancora premuto diventerebbe Ctrl+Alt+C.
+    for _ in range(40):
+        if not keyboard.is_pressed("ctrl") and not keyboard.is_pressed("alt"):
+            return
+        time.sleep(0.025)
+
+def copia_selezione() -> None:
+    # si deve aspettare che gli appunti cambino davvero
+    # se non cambiano si usa quello che c'era già negli appunti
+    prima = numero_sequenza()
+    keyboard.send("ctrl+c")
+    for _ in range(20):
+        time.sleep(0.025)
+        if numero_sequenza() != prima:
+            return
+
+def anonimizza_selezione() -> None:
+    aspetta_tasti_rilasciati()
+    copia_selezione()
+    testo = leggi_testo()
+    if not testo:
+        notifica("Nessun testo negli appunti")
+        return
+    if len(testo) > SOGLIA_TESTO_LUNGO:
+        notifica("Anonimizzazione in corso...")
+    with blocco_mappa:
+        nuovo, conteggio = anonimizza(analizzatore, mappa, testo)
+        if not conteggio:
+            notifica("Nessun dato sensibile trovato")
+            return
+        scritti_da_noi.add(scrivi_testo(nuovo))
+        salva_mappa(mappa, FILE_MAPPA)
+    notifica(messaggio_conteggio(conteggio))
+
+def alla_scorciatoia() -> None:
+    if analizzatore is None:
+        notifica("Sto caricando il modello...")
+        return
+    if not blocco_scorciatoia.acquire(blocking=False):
+        return
+    try:
+        anonimizza_selezione()
+    except Exception:
+        logging.exception("anonimizzazione fallita")
+        notifica("Errore durante l'anonimizzazione: vedi redax.log")
+    finally:
+        blocco_scorciatoia.release()
+
+def esci(icona, voce) -> None:
+    icona.stop()
+
+def all_avvio(icona) -> None:
+    # pystray la chiama in un thread suo quando l'icona esiste: da qui le notifiche funzionano.
+    icona.visible = True
+    threading.Thread(target=carica_modello, daemon=True).start()
+
+icona = pystray.Icon(
+    "Redax",
+    disegna_icona(),
+    "Redax",
+    menu=pystray.Menu(
+        pystray.MenuItem("Svuota mappa", svuota_mappa),
+        pystray.MenuItem("Esci", esci),
+    ),
+)
+
+if __name__ == "__main__":
+    try:
+        logging.info("avvio")
+        mappa = carica_mappa(FILE_MAPPA)
+        keyboard.add_hotkey(SCORCIATOIA, lambda: threading.Thread(target=alla_scorciatoia, daemon=True).start())
+        # occupa il thread principale: è il ciclo di Windows che disegna l'icona e risponde ai clic.
+        # Il modello si carica in un secondo thread, così l'icona compare subito invece che dopo 3–5 secondi. 
+        icona.run(setup=all_avvio)
+        logging.info("uscita")
+    except Exception:
+        logging.exception("errore fatale")
+        raise
