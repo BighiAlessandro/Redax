@@ -10,8 +10,8 @@ import pystray
 from PIL import Image, ImageDraw
 import keyboard
 
-from config import CARTELLA_DATI, FILE_MAPPA, SCORCIATOIA, SOGLIA_TESTO_LUNGO
-from services.anonimizzatore import anonimizza
+from config import CARTELLA_DATI, FILE_MAPPA, SCORCIATOIA, SOGLIA_TESTO_LUNGO, INTERVALLO_APPUNTI
+from services.anonimizzatore import anonimizza, ripristina
 from services.appunti import scrivi_testo, leggi_testo, numero_sequenza
 from services.archivio_mappa import carica_mappa, salva_mappa
 from services.mappa import Mappa
@@ -131,6 +131,34 @@ def alla_scorciatoia() -> None:
     finally:
         blocco_scorciatoia.release()
 
+def ripristina_appunti() -> None:
+    with blocco_mappa:
+        if numero_sequenza() in scritti_da_noi:
+            return # testo scritto da noi (anonimizzato o già ripristinato): non si tocca
+        testo = leggi_testo()
+        if not testo:
+            return
+        nuovo, sostituiti = ripristina(mappa, testo) # Restituisce il testo ricostruito e il numero di sostituzioni fatte
+        if not sostituiti:
+            return
+        scritti_da_noi.add(scrivi_testo(nuovo)) # anche il testo ripristinato è scritto da noi. Annotandolo, al giro successivo il controllo non lo riesamina.
+    notifica(f"{sostituiti} dati ripristinati")
+
+def controlla_appunti() -> None:
+    ultimo = numero_sequenza()
+    while True:
+        time.sleep(INTERVALLO_APPUNTI)
+        numero = numero_sequenza()
+        if numero == ultimo:
+            continue
+        ultimo = numero
+        try:
+            ripristina_appunti()
+        except Exception:
+            # Un errore (ad esempio appunti occupati da un altro programma) non deve fermare il ciclo.
+            logging.exception("ripristino fallito")
+
+
 def esci(icona, voce) -> None:
     icona.stop()
 
@@ -138,6 +166,7 @@ def all_avvio(icona) -> None:
     # pystray la chiama in un thread suo quando l'icona esiste: da qui le notifiche funzionano.
     icona.visible = True
     threading.Thread(target=carica_modello, daemon=True).start()
+    threading.Thread(target=controlla_appunti, daemon=True).start()
 
 icona = pystray.Icon(
     "Redax",
