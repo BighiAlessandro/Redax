@@ -32,20 +32,26 @@ logging.getLogger("presidio-analyzer").setLevel(logging.WARNING)
 logging.getLogger("presidio-anonymizer").setLevel(logging.WARNING)
 
 blocco_scorciatoia = threading.Lock() # due pressioni ravvicinate: la seconda si ignora
+avanzamento_attivo = threading.Event()
 
 # Stato condiviso tra i thread (menu, scorciatoia, controllo appunti, file).
 analizzatore = None              # pronto dopo il caricamento del modello (~3 s)
 mappa = Mappa()                  # sostituita da quella su disco all'avvio
 blocco_mappa = threading.Lock()  # un solo thread alla volta tocca mappa e appunti
 scritti_da_noi: set[int] = set() # numeri di sequenza degli appunti scritti dall'app
+ARANCIONE = (255, 107, 0)
 
-def disegna_icona() -> Image.Image:
+def disegna_icona(avanzamento: float | None = None) -> Image.Image:
     # Disegnata qui: niente file .ico da portarsi dietro. Un quadrato scuro con due righe "oscurate".
     immagine = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     disegno = ImageDraw.Draw(immagine)
     disegno.rounded_rectangle((4, 4, 60, 60), radius=12, fill=(30, 30, 30))
-    disegno.rectangle((14, 22, 50, 31), fill=(255, 107, 0)) # Linea arancione superiore
-    disegno.rectangle((14, 37, 40, 46), fill=(255, 107, 0)) # Linea arancione inferiore
+    if avanzamento is None:
+        disegno.rectangle((14, 22, 50, 31), fill=(255, 107, 0)) # Linea arancione superiore
+        disegno.rectangle((14, 37, 40, 46), fill=(255, 107, 0)) # Linea arancione inferiore
+        return immagine
+    disegno.rectangle((12, 24, 52, 40), fill=(80, 80, 80))                                # binario grigio
+    disegno.rectangle((12, 24, 12 + round(40 * avanzamento), 40), fill=ARANCIONE)        # parte fatta
     return immagine
 
 def registra_identita(immagine: Image.Image) -> None:
@@ -60,6 +66,16 @@ def registra_identita(immagine: Image.Image) -> None:
 def notifica(messaggio: str) -> None:
     logging.info("notifica: %s", messaggio)
     icona.notify(messaggio, "Evento")
+
+def mostra_avanzamento() -> None:
+    while avanzamento_attivo.is_set():
+        time.sleep(0.2)
+        avanzamento = analizzatore.rizzo.avanzamento
+        icona.icon =  disegna_icona(avanzamento)
+        icona.title = f"Redax: anonimizzazione {avanzamento:.0%}"
+        # Finito (o andato in errore): l'icona torna quella di sempre.
+    icona.icon = disegna_icona()
+    icona.title = "Redax"
 
 def carica_modello() -> None:
     global analizzatore
@@ -108,6 +124,8 @@ def anonimizza_selezione() -> None:
         return
     if len(testo) > SOGLIA_TESTO_LUNGO:
         notifica("Anonimizzazione in corso...")
+        avanzamento_attivo.set()
+        threading.Thread(target=mostra_avanzamento, daemon=True).start()
     with blocco_mappa:
         nuovo, conteggio = anonimizza(analizzatore, mappa, testo)
         if not conteggio:
@@ -129,6 +147,7 @@ def alla_scorciatoia() -> None:
         logging.exception("anonimizzazione fallita")
         notifica("Errore durante l'anonimizzazione: vedi redax.log")
     finally:
+        avanzamento_attivo.clear()
         blocco_scorciatoia.release()
 
 def ripristina_appunti() -> None:

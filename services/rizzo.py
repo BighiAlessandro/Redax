@@ -43,14 +43,18 @@ class ModelloRizzo:
         config = json.loads((cartella / "config.json").read_text(encoding="utf-8"))
         self.etichette = {int(k): v for k, v in config["id2label"].items()}
         self.ingressi = {i.name for i in self.sessione.get_inputs()}
+        self.avanzamento = 0.0
 
     def trova(self, testo: str) -> list[tuple[int, int, str, float]]:
         """Restituisce (inizio, fine, etichetta RizzoPII, punteggio) per ogni entità trovata."""
         risultati = []
-        for inizio, fine in finestre(testo):
+        blocchi = finestre(testo)
+        self.avanzamento = 0.0
+        for numero, (inizio, fine) in enumerate(blocchi, start=1):
             # Le posizioni trovate nella finestra vanno spostate di "inizio" per riferirsi al testo intero.
             for s, e, tipo, punteggio in self.trova_in_blocco(testo[inizio:fine]):
                 risultati.append((s + inizio, e + inizio, tipo, punteggio))
+            self.avanzamento = numero / len(blocchi)
         return risultati
 
     def trova_in_blocco(self, testo: str) -> list[tuple[int, int, str, float]]:
