@@ -3,6 +3,8 @@ import logging
 import threading
 import time
 from collections import Counter
+import ctypes
+import winreg
 
 import pystray
 from PIL import Image, ImageDraw
@@ -42,13 +44,22 @@ def disegna_icona() -> Image.Image:
     immagine = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     disegno = ImageDraw.Draw(immagine)
     disegno.rounded_rectangle((4, 4, 60, 60), radius=12, fill=(30, 30, 30))
-    disegno.rectangle((14, 22, 50, 31), fill=(240, 240, 240))
-    disegno.rectangle((14, 37, 40, 46), fill=(240, 240, 240))
+    disegno.rectangle((14, 22, 50, 31), fill=(255, 107, 0)) # Linea arancione superiore
+    disegno.rectangle((14, 37, 40, 46), fill=(255, 107, 0)) # Linea arancione inferiore
     return immagine
+
+def registra_identita(immagine: Image.Image) -> None:
+    file_icona = CARTELLA_DATI / "redax.ico"
+    immagine.save(file_icona, sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
+    chiave = winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\AppUserModelId\Redax")
+    winreg.SetValueEx(chiave, "DisplayName", 0, winreg.REG_SZ, "Redax")
+    winreg.SetValueEx(chiave, "IconUri", 0, winreg.REG_SZ, str(file_icona))
+    winreg.CloseKey(chiave)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Redax")
 
 def notifica(messaggio: str) -> None:
     logging.info("notifica: %s", messaggio)
-    icona.notify(messaggio, "Redax")
+    icona.notify(messaggio, "Evento")
 
 def carica_modello() -> None:
     global analizzatore
@@ -142,6 +153,7 @@ if __name__ == "__main__":
     try:
         logging.info("avvio")
         mappa = carica_mappa(FILE_MAPPA)
+        registra_identita(icona.icon)
         keyboard.add_hotkey(SCORCIATOIA, lambda: threading.Thread(target=alla_scorciatoia, daemon=True).start())
         # occupa il thread principale: è il ciclo di Windows che disegna l'icona e risponde ai clic.
         # Il modello si carica in un secondo thread, così l'icona compare subito invece che dopo 3–5 secondi. 
