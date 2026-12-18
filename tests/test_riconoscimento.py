@@ -1,4 +1,4 @@
-from services.motore.riconoscimento import rileva
+from services.motore.riconoscimento import iban_spezzati, iban_valido, rileva
 
 def trovati(analizzatore, testo):
     """Coppie (tipo, testo trovato), più comode da controllare dei RecognizerResult."""
@@ -108,3 +108,29 @@ def test_titoli_non_si_inventano_persone(analizzatore):
     for frase in ["INGRESSO MERCI LATO NORD", "Installa Arch Linux sul server", "Laureato in Ing. Gestionale",
                   "Firma: Dott. Commercialista", "RAG. SOCIALE: vedi sopra", "Il prof. ha spiegato la lezione"]:
         assert "PERSON" not in tipi(analizzatore, frase), frase
+
+def test_iban_a_gruppi_irregolari(analizzatore):
+    # Dalla conferma d'ordine Iripino: gruppi di 2, 1, 5, 5 e 12 caratteri, poi si va a capo.
+    testo = "IBAN: IT 05 K 05387 80641 000000812860\nCausale Trasporto"
+    assert ("IBAN_CODE", "IT 05 K 05387 80641 000000812860") in trovati(analizzatore, testo)
+
+
+def test_iban_a_gruppi_di_quattro(analizzatore):
+    assert ("IBAN_CODE", "IT60 X054 2811 1010 0000 0123 456") in trovati(analizzatore, "Conto IT60 X054 2811 1010 0000 0123 456.")
+
+
+def test_iban_valido():
+    assert iban_valido("IT05K0538780641000000812860")
+    assert not iban_valido("IT05K0538780641000000812861")   # ultima cifra cambiata
+
+
+def test_codice_ordine_non_e_iban():
+    assert iban_spezzati("ordine IT 2026 0001 0002 0003 RIF") == []
+
+
+def test_rileva_usa_la_regola_iban(analizzatore):
+    # Il modello da solo può prenderne solo un pezzo: la regola deve esserci sempre,
+    # anche in testi dove il modello lo trova già.
+    testo = "IBAN: IT 05 K 05387 80641 000000812860\nCausale Trasporto"
+    risultati = rileva(analizzatore, testo)
+    assert any(r.score == 0.95 and testo[r.start:r.end] == "IT 05 K 05387 80641 000000812860" for r in risultati)

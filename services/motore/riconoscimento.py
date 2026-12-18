@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 from presidio_analyzer.predefined_recognizers import (
@@ -39,6 +40,9 @@ TITOLO = r"(?i:sig\.?ra|sig\.?na|sigg|sig|dott\.?ssa|dott|dr|ing|avv|geom|arch|p
 # ("SIG. BETTIO"). "Sig. Bettio" lo trova già il modello; "Ing. Gestionale" o "Arch Linux" non sono persone.
 DOPO_TITOLO = r"(?:\.(?=\S)|\.?\s+(?=[A-ZÀ-Ý]{3,}\b))"
 PERSONA_CON_TITOLO = re.compile(rf"(?<![^\W\d_]){TITOLO}{DOPO_TITOLO}([A-ZÀ-Ý][\w'’]{{2,}})")
+# IBAN scritto a gruppi irregolari ("IT 05 K 05387 80641 000000812860"): la regola di Presidio vuole gruppi da 4.
+# Paese + 2 cifre, poi lettere/cifre separate da spazi o trattini. Niente a capo: l'IBAN sta su una riga.
+IBAN_SPEZZATO = re.compile(r"(?<![A-Z0-9])[A-Z]{2}[ -]?\d{2}(?:[ -]?[A-Z0-9]){11,30}(?![A-Z0-9])")
 
 # Nome dell'entità -> tipo usato nei segnaposto ([PERSONA_1], [AZIENDA_1]...)
 TIPI = {
@@ -61,7 +65,7 @@ class Analizzatore:
     rizzo: ModelloRizzo
     regole: list[EntityRecognizer]
 
-def crea_analizzatore() -> Analizzatore:
+def crea_analizzatore(cartella_modello: Path = CARTELLA_MODELLO) -> Analizzatore:
     regole = [
         ItFiscalCodeRecognizer(supported_language=LINGUA),
         ItVatCodeRecognizer(supported_language=LINGUA),
@@ -70,7 +74,7 @@ def crea_analizzatore() -> Analizzatore:
         PhoneRecognizer(supported_language=LINGUA, supported_regions=("IT",)),
         CreditCardRecognizer(supported_language=LINGUA),
     ]
-    analizzatore = Analizzatore(rizzo=ModelloRizzo(CARTELLA_MODELLO), regole=regole)
+    analizzatore = Analizzatore(rizzo=ModelloRizzo(cartella_modello), regole=regole)
     # La prima esecuzione è lenta (ONNX Runtime si prepara, l'email carica i domini): la facciamo qui,
     # così non pesa sul primo testo dell'utente.
     rileva(analizzatore, "Riscaldamento: mario.rossi@example.it")
@@ -130,6 +134,28 @@ def persone_con_titolo(testo: str) -> list[RecognizerResult]:
     # il modello lo trova ("Sig. Mario Rossi"), vince comunque perché è più lungo.
     return [RecognizerResult("PERSON", m.start(1), m.end(1), 0.85) for m in PERSONA_CON_TITOLO.finditer(testo)]
 
+def iban_valido(compatto: str) -> bool:
+    # Controllo ufficiale dell'IBAN: le prime 4 lettere/cifre vanno in fondo, ogni lettera diventa un numero
+    # (A=10 ... Z=35) e il numero intero, diviso per 97, deve dare resto 1. Un IBAN inventato o letto male non passa.
+    if not 15 <= len(compatto) <= 34:
+        return False
+    riordinato = compatto[4:] + compatto[:4]
+    numero = "".join(str(int(carattere, 36)) for carattere in riordinato)
+    return int(numero) % 97 == 1
+
+def iban_spezzati(testo: str) -> list[RecognizerResult]:
+    risultati = []
+    for m in IBAN_SPEZZATO.finditer(testo):
+        valore = m.group()
+        # A destra può esserci testo attaccato che non è IBAN: si prova dal pezzo più lungo al più corto,
+        # e il primo che supera il controllo è l'IBAN.
+        for fine in range(len(valore), 14, -1):
+            pezzo = valore[:fine].rstrip(" -")
+            if iban_valido(re.sub(r"[ -]", "", pezzo)):
+                risultati.append(RecognizerResult("IBAN_CODE", m.start(), m.start() + len(pezzo), 0.95))
+                break
+    return risultati
+
 
 def senza_spazi_ai_bordi(testo: str, risultati: list[RecognizerResult]) -> list[RecognizerResult]:
     # Alcune regole includono lo spazio finale ("00230640138 "): al ripristino quello spazio andrebbe perso.
@@ -180,7 +206,7 @@ def togli_sovrapposti(risultati: list[RecognizerResult]) -> list[RecognizerResul
 
 
 def rileva(analizzatore: Analizzatore, testo: str) -> list[RecognizerResult]:
-    risultati = risultati_modello(analizzatore, testo) + aziende_con_forma(testo) + persone_con_titolo(testo)
+    risultati = risultati_modello(analizzatore, testo) + aziende_con_forma(testo) + persone_con_titolo(testo) + iban_spezzati(testo)
     for regola in analizzatore.regole:
         risultati += regola.analyze(testo, regola.supported_entities)
     risultati = [r for r in risultati if r.score >= SOGLIA_MINIMA]
