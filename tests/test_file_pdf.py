@@ -1,6 +1,7 @@
 from PIL import Image, ImageDraw, ImageFont
 
-from services.documenti.file_pdf import anonimizza_documento, serve_ocr, unisci_pagine, ripara_codifica
+from services.documenti.file import anonimizza_documento
+from services.documenti.file_pdf import serve_ocr, unisci_pagine, ripara_codifica
 from services.motore.mappa import Mappa
 
 

@@ -4,7 +4,7 @@
 #      python -m scripts.banco_prova --modello modelli\<cartella>  (prova un altro modello: confronto senza salvare)
 #
 # banco/testi/<area>_<nome>.txt : testo con i dati segnati, es. "Gentile [[PERSONA: Luca Bianchi]], ..."
-# banco/documenti/<nome>.pdf|.png|.jpg + <nome>.attesi.txt : un dato per riga, "TIPO: valore"
+# banco/documenti/<nome>.pdf|.docx|.xlsx|.png|.jpg + <nome>.attesi.txt : un dato per riga, "TIPO: valore"
 # prove/banco/ (fuori da git): stessa struttura, per documenti con dati veri.
 import csv
 import json
@@ -15,18 +15,15 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageOps
-
-from services.documenti.file_pdf import pagine_pdf, unisci_pagine
+# testo_documento: lo stesso smistamento dell'app, così il banco segue ogni modifica alla lettura dei file.
+from services.documenti.file import ESTENSIONI_SUPPORTATE, testo_documento
 from services.motore.riconoscimento import TIPI, crea_analizzatore, rileva
-from services.windows.ocr import leggi_immagine
 
 RADICE = Path(__file__).parent.parent
 CARTELLE = [RADICE / "banco", RADICE / "prove" / "banco"]
 RISULTATI = RADICE / "banco" / "risultati"
 SEGNO = re.compile(r"\[\[([A-Z]+):\s*(.+?)\]\]")
 TIPI_VALIDI = set(TIPI.values())
-ESTENSIONI_DOCUMENTO = {".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 
 def leggi_segnato(segnato: str, nome: str) -> tuple[str, list[tuple[int, int, str]]]:
@@ -63,14 +60,6 @@ def attesi_da_elenco(testo: str, elenco: str, nome: str) -> list[tuple[int, int,
     return attesi
 
 
-def testo_documento(percorso: Path) -> str:
-    # Come lo legge Redax (Task 8): così il banco segue ogni modifica all'estrazione.
-    if percorso.suffix.lower() == ".pdf":
-        return unisci_pagine(pagine_pdf(percorso))
-    with Image.open(percorso) as immagine:
-        return unisci_pagine([leggi_immagine(ImageOps.exif_transpose(immagine))])
-
-
 def carica_casi() -> list[dict]:
     casi = []
     for cartella in CARTELLE:
@@ -79,7 +68,7 @@ def carica_casi() -> list[dict]:
             area = percorso.stem.split("_")[0]
             casi.append({"nome": percorso.stem, "area": area, "testo": testo, "attesi": attesi})
         for percorso in sorted((cartella / "documenti").glob("*")):
-            if percorso.suffix.lower() not in ESTENSIONI_DOCUMENTO:
+            if percorso.suffix.lower() not in ESTENSIONI_SUPPORTATE:
                 continue
             elenco = percorso.with_name(percorso.stem + ".attesi.txt")
             if not elenco.exists():

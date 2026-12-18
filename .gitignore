@@ -7,3 +7,5 @@ anonim-env/
 prove/
 # Modello convertito (~300 MB): si rigenera con scripts/converti_modello.py.
 modelli/
+banco/
+addestramento/

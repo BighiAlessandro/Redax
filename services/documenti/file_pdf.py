@@ -1,12 +1,9 @@
-# PDF e immagini → testo anonimizzato. Al chatbot basta leggere il contenuto:
-# tutto diventa un .txt con i segnaposto della mappa comune, così il ripristino funziona sempre.
-from collections import Counter
+# PDF → testo, pagina per pagina; le pagine scansionate passano all'OCR.
+# L'anonimizzazione e gli altri tipi di file stanno in file.py.
 from pathlib import Path
 
 import pypdfium2 as pdfium
-from PIL import Image, ImageOps
 
-from services.motore.anonimizzatore import anonimizza
 from services.windows.ocr import leggi_immagine
 
 # Una pagina scansionata ha al massimo il numero di pagina come testo: sotto questa soglia si usa l'OCR.
@@ -39,7 +36,6 @@ def pagine_pdf(origine: Path) -> list[str]:
     documento = pdfium.PdfDocument(str(origine))
     try:
         for pagina in documento:
-            testo = pagina.get_textpage().get_text_range() # estrae tutto il testo "vero" della pagina
             testo = ripara_codifica(pagina.get_textpage().get_text_range())
             if serve_ocr(testo):
                 # Pagina scansionata -> Immagine -> leggiamo con OCR
@@ -49,14 +45,3 @@ def pagine_pdf(origine: Path) -> list[str]:
         documento.close()
     return pagine
 
-def anonimizza_documento(analizzatore, mappa, origine: Path, destinazione: Path) -> Counter:
-    if origine.suffix.lower() == ".pdf":
-        pagine = pagine_pdf(origine)
-    else:
-        with Image.open(origine) as immagine:
-            # Le foto del telefono sono salvate "di lato" con un'etichetta EXIF che dice come girarle.
-            pagine = [leggi_immagine(ImageOps.exif_transpose(immagine))]
-
-    nuovo, conteggio = anonimizza(analizzatore, mappa, unisci_pagine(pagine))
-    destinazione.write_text(nuovo, encoding="utf-8")
-    return conteggio

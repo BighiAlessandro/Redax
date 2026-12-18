@@ -1,3 +1,4 @@
+import services.motore.riconoscimento as riconoscimento
 from services.motore.riconoscimento import iban_spezzati, iban_valido, rileva
 
 def trovati(analizzatore, testo):
@@ -128,9 +129,11 @@ def test_codice_ordine_non_e_iban():
     assert iban_spezzati("ordine IT 2026 0001 0002 0003 RIF") == []
 
 
-def test_rileva_usa_la_regola_iban(analizzatore):
-    # Il modello da solo può prenderne solo un pezzo: la regola deve esserci sempre,
-    # anche in testi dove il modello lo trova già.
-    testo = "IBAN: IT 05 K 05387 80641 000000812860\nCausale Trasporto"
-    risultati = rileva(analizzatore, testo)
-    assert any(r.score == 0.95 and testo[r.start:r.end] == "IT 05 K 05387 80641 000000812860" for r in risultati)
+def test_rileva_usa_la_regola_iban(analizzatore, monkeypatch):
+    # Il modello da solo può prenderne solo un pezzo: la regola deve esserci sempre. Dal risultato non si vede
+    # (se il modello trova lo stesso IBAN con un punteggio più alto, vince il suo), quindi si controlla la chiamata:
+    # monkeypatch sostituisce la regola, solo per questo test, con una che si annota il testo ricevuto.
+    chiamate = []
+    monkeypatch.setattr(riconoscimento, "iban_spezzati", lambda testo: chiamate.append(testo) or [])
+    rileva(analizzatore, "Bonifico su IT 05 K 05387 80641 000000812860")
+    assert chiamate == ["Bonifico su IT 05 K 05387 80641 000000812860"]
