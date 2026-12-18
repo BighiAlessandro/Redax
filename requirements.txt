@@ -16,7 +16,6 @@ winocr
 # File
 python-docx
 openpyxl
-pypdf
 pypdfium2
 
 # Test
