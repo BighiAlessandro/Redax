@@ -1,7 +1,7 @@
 from collections import Counter
 
-from services.anonimizzatore import anonimizza, contiene_segnaposto, ripristina
-from services.mappa import Mappa
+from services.motore.anonimizzatore import anonimizza, contiene_segnaposto, ripristina
+from services.motore.mappa import Mappa
 
 def test_anonimizza_e_conta(analizzatore):
     m = Mappa()

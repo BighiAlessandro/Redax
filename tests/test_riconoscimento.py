@@ -1,4 +1,4 @@
-from services.riconoscimento import rileva
+from services.motore.riconoscimento import rileva
 
 def trovati(analizzatore, testo):
     """Coppie (tipo, testo trovato), più comode da controllare dei RecognizerResult."""

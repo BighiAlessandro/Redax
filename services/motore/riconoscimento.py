@@ -12,7 +12,7 @@ from presidio_analyzer.predefined_recognizers import (
 )
 
 from config import CARTELLA_MODELLO, SOGLIA_MINIMA
-from services.rizzo import ENTITA_RIZZO, ModelloRizzo
+from services.motore.rizzo import ENTITA_RIZZO, ModelloRizzo
 
 LINGUA="it"
 # Tra due pezzi di indirizzo ci sono spazi, virgole o una preposizione ("VIA" + "DEGLI" + "OLIVETANI"): li uniamo in uno.

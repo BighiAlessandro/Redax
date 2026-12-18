@@ -4,8 +4,8 @@ from collections import Counter
 from presidio_anonymizer import AnonymizerEngine
 from presidio_anonymizer.entities import OperatorConfig
 
-from services.mappa import Mappa
-from services.riconoscimento import TIPI, Analizzatore, rileva
+from services.motore.mappa import Mappa
+from services.motore.riconoscimento import TIPI, Analizzatore, rileva
 
 ANONIMIZZATORE = AnonymizerEngine()
 

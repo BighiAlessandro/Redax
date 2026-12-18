@@ -11,11 +11,11 @@ from PIL import Image, ImageDraw
 import keyboard
 
 from config import CARTELLA_DATI, FILE_MAPPA, SCORCIATOIA, SOGLIA_TESTO_LUNGO, INTERVALLO_APPUNTI
-from services.anonimizzatore import anonimizza, ripristina
-from services.appunti import scrivi_testo, leggi_testo, numero_sequenza
-from services.archivio_mappa import carica_mappa, salva_mappa
-from services.mappa import Mappa
-from services.riconoscimento import crea_analizzatore
+from services.motore.anonimizzatore import anonimizza, ripristina
+from services.windows.appunti import scrivi_testo, leggi_testo, numero_sequenza
+from services.windows.archivio_mappa import carica_mappa, salva_mappa
+from services.motore.mappa import Mappa
+from services.motore.riconoscimento import crea_analizzatore
 
 CARTELLA_DATI.mkdir(parents=True, exist_ok=True)
 # Con pythonw non c'è console: errori e notifiche finiscono qui. Mai scrivere nel log il testo degli appunti.
@@ -47,8 +47,8 @@ def disegna_icona(avanzamento: float | None = None) -> Image.Image:
     disegno = ImageDraw.Draw(immagine)
     disegno.rounded_rectangle((4, 4, 60, 60), radius=12, fill=(30, 30, 30))
     if avanzamento is None:
-        disegno.rectangle((14, 22, 50, 31), fill=(255, 107, 0)) # Linea arancione superiore
-        disegno.rectangle((14, 37, 40, 46), fill=(255, 107, 0)) # Linea arancione inferiore
+        disegno.rectangle((14, 22, 50, 31), fill=ARANCIONE) # Linea arancione superiore
+        disegno.rectangle((14, 37, 40, 46), fill=ARANCIONE) # Linea arancione inferiore
         return immagine
     disegno.rectangle((12, 24, 52, 40), fill=(80, 80, 80))                                # binario grigio
     disegno.rectangle((12, 24, 12 + round(40 * avanzamento), 40), fill=ARANCIONE)        # parte fatta

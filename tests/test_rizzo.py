@@ -1,4 +1,4 @@
-from services.rizzo import PAROLE_FINESTRA, PAROLE_SOVRAPPOSTE, finestre
+from services.motore.rizzo import PAROLE_FINESTRA, PAROLE_SOVRAPPOSTE, finestre
 
 
 def test_testo_breve_una_finestra():

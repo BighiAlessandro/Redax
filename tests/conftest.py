@@ -1,6 +1,6 @@
 import pytest
 
-from services.riconoscimento import crea_analizzatore
+from services.motore.riconoscimento import crea_analizzatore
 
 # scope="session": il modello si carica una volta sola per tutti i test, non a ogni test
 

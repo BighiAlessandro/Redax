@@ -1,4 +1,4 @@
-from services.mappa import Mappa
+from services.motore.mappa import Mappa
 
 
 def test_stesso_valore_stesso_segnaposto():

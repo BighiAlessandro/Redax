@@ -2,9 +2,9 @@
 # Scrivi o incolla una frase: vedi cosa viene nascosto e il ripristino. Invio a vuoto per uscire.
 import time
 
-from services.anonimizzatore import anonimizza, ripristina
-from services.mappa import Mappa
-from services.riconoscimento import crea_analizzatore
+from services.motore.anonimizzatore import anonimizza, ripristina
+from services.motore.mappa import Mappa
+from services.motore.riconoscimento import crea_analizzatore
 
 print("Carico il modello...")
 analizzatore = crea_analizzatore()

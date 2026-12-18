@@ -4,7 +4,7 @@ from pathlib import Path
 
 import win32crypt
 
-from services.mappa import Mappa
+from services.motore.mappa import Mappa
 
 def salva_mappa(mappa: Mappa, percorso: Path) -> None:
     testo = json.dumps(mappa.in_dati(), ensure_ascii=False)

@@ -1,5 +1,5 @@
-from services.archivio_mappa import carica_mappa, salva_mappa
-from services.mappa import Mappa
+from services.windows.archivio_mappa import carica_mappa, salva_mappa
+from services.motore.mappa import Mappa
 
 def test_andata_e_ritorno(tmp_path):
     m = Mappa()
